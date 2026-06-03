@@ -1,0 +1,6 @@
+[project]
+name = 'renamebatch-cli'
+version = '0.1.0'
+description = 'Numbered batch file renames with a dry-run preview.'
+requires-python = '>=3.10'
+authors = [{ name = 'izard-200456' }]
