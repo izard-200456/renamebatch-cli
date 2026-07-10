@@ -1,8 +1,11 @@
-'''Plan numbered batch renames.'''
+'''Plan and apply numbered batch renames for a directory.'''
 from __future__ import annotations
 
+import argparse
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Sequence
 
 
 @dataclass(frozen=True)
@@ -100,3 +103,64 @@ def apply_plan(plan: RenamePlan) -> int:
         item.source.rename(item.target)
         count += 1
     return count
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog='renamebatch',
+        description='Preview or apply numbered batch renames.',
+    )
+    parser.add_argument('root', type=Path, help='directory containing files')
+    parser.add_argument('--prefix', default='file-', help='new filename prefix')
+    parser.add_argument('--start', type=int, default=1, help='first number')
+    parser.add_argument('--width', type=int, default=3, help='zero-pad width')
+    parser.add_argument('--ext', default=None, help='only files with this suffix')
+    parser.add_argument('--recursive', action='store_true', help='walk subfolders')
+    parser.add_argument(
+        '--apply',
+        action='store_true',
+        help='rename files; without this flag only a preview is printed',
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    try:
+        plan = build_plan(
+            args.root,
+            prefix=args.prefix,
+            start=args.start,
+            width=args.width,
+            ext=args.ext,
+            recursive=args.recursive,
+        )
+    except ValueError as exc:
+        print(f'error: {exc}', file=sys.stderr)
+        return 2
+
+    for line in plan.preview():
+        print(line)
+
+    if not plan.items:
+        print('no matching files')
+        return 0
+
+    if not plan.is_safe():
+        for target in plan.existing_targets():
+            print(f'target exists: {target}', file=sys.stderr)
+        for target in plan.collisions():
+            print(f'duplicate target: {target}', file=sys.stderr)
+        return 1
+
+    if not args.apply:
+        print(f'dry run: {len(plan.items)} file(s) would be renamed')
+        return 0
+
+    count = apply_plan(plan)
+    print(f'renamed {count} file(s)')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
